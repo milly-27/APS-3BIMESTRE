@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { getRoomResults, getRoomSnapshot, isRoomHost, replayRoom, subscribeToRoom } from '../../features/rooms/roomService.js'
+import { obterResultadosSala, obterRetratoSala, ehAnfitriaoDaSala, repetirPartidaSala, inscreverNaSala } from '../../funcionalidades/salas/servicoSalas.js'
 
-function formatElapsedTime(seconds) {
+// Formata a duração em minutos e segundos para exibição.
+function formatarTempoDecorrido(seconds) {
   const safeSeconds = Number.isFinite(seconds) ? Math.max(0, seconds) : 0
   return `${String(Math.floor(safeSeconds / 60)).padStart(2, '0')}:${String(safeSeconds % 60).padStart(2, '0')}`
 }
 
-export default function RoomResultPage() {
+// Carrega e apresenta os resultados da sala e permite ao anfitrião reiniciar a partida.
+export default function PaginaResultadoSala() {
   const { roomId } = useParams()
   const navigate = useNavigate()
   const [results, setResults] = useState(null)
@@ -19,7 +21,7 @@ export default function RoomResultPage() {
   useEffect(() => {
     let active = true
 
-    Promise.all([getRoomResults(roomId), isRoomHost(roomId)])
+    Promise.all([obterResultadosSala(roomId), ehAnfitriaoDaSala(roomId)])
       .then(([entries, host]) => {
         if (active) {
           setResults(entries)
@@ -41,9 +43,10 @@ export default function RoomResultPage() {
   useEffect(() => {
     let active = true
 
-    async function checkForReplay() {
+    // Consulta o estado da sala e retorna a partida se ela for reiniciada.
+    async function verificarReinicioDaPartida() {
       try {
-        const snapshot = await getRoomSnapshot(roomId)
+        const snapshot = await obterRetratoSala(roomId)
         if (active && snapshot.room.status === 'in_progress') {
           navigate(`/salas/${roomId}/jogo`, { replace: true })
         }
@@ -52,14 +55,14 @@ export default function RoomResultPage() {
       }
     }
 
-    void checkForReplay()
-    const replayInterval = window.setInterval(checkForReplay, 1000)
+    void verificarReinicioDaPartida()
+    const replayInterval = window.setInterval(verificarReinicioDaPartida, 1000)
 
-    const unsubscribe = subscribeToRoom(roomId, {
-      onRoomChange: () => void checkForReplay(),
-      onPlayersChange: () => {},
-      onRoundChange: () => void checkForReplay(),
-      onError: () => {},
+    const unsubscribe = inscreverNaSala(roomId, {
+      aoAlterarSala: () => void verificarReinicioDaPartida(),
+      aoAlterarParticipantes: () => {},
+      aoAlterarRodada: () => void verificarReinicioDaPartida(),
+      aoOcorrerErro: () => {},
     })
 
     return () => {
@@ -69,12 +72,13 @@ export default function RoomResultPage() {
     }
   }, [navigate, roomId])
 
-  async function handleReplay() {
+  // Solicita uma nova partida e apresenta erros sem perder o estado da tela.
+  async function tratarReinicioDaPartida() {
     setIsReplaying(true)
     setError('')
 
     try {
-      await replayRoom(roomId, difficulty)
+      await repetirPartidaSala(roomId, difficulty)
       navigate(`/salas/${roomId}/jogo`, { replace: true })
     } catch (requestError) {
       setError(requestError.message || 'Não foi possível jogar novamente.')
@@ -105,7 +109,7 @@ export default function RoomResultPage() {
                   <span className="ranking-score">
                     {entry.status === 'in_progress'
                       ? 'Partida em andamento'
-                      : `${formatElapsedTime(entry.elapsed_seconds)} · ${entry.errors} erros`}
+                      : `${formatarTempoDecorrido(entry.elapsed_seconds)} · ${entry.errors} erros`}
                   </span>
                 </li>
               ))}
@@ -132,7 +136,7 @@ export default function RoomResultPage() {
           <button
             className="button button-primary"
             disabled={isReplaying}
-            onClick={handleReplay}
+            onClick={tratarReinicioDaPartida}
             type="button"
           >
             {isReplaying ? 'Iniciando...' : 'Jogar novamente'}

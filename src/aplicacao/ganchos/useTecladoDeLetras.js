@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react'
 
-export function useLetterKeyboard(enabled, onLetter) {
-  const handlerRef = useRef(onLetter)
+// Conecta as teclas alfabéticas ao palpite sem interferir em campos editáveis.
+export function useTecladoDeLetras(enabled, aoInformarLetra) {
+  const handlerRef = useRef(aoInformarLetra)
 
   useEffect(() => {
-    handlerRef.current = onLetter
+    handlerRef.current = aoInformarLetra
   })
 
   useEffect(() => {
@@ -12,7 +13,8 @@ export function useLetterKeyboard(enabled, onLetter) {
       return undefined
     }
 
-    function handleKeyDown(event) {
+    // Trata uma tecla pressionada conforme a finalidade do componente.
+    function tratarPressionamentoDeTecla(event) {
       if (event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) {
         return
       }
@@ -27,7 +29,7 @@ export function useLetterKeyboard(enabled, onLetter) {
       }
     }
 
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    window.addEventListener('keydown', tratarPressionamentoDeTecla)
+    return () => window.removeEventListener('keydown', tratarPressionamentoDeTecla)
   }, [enabled])
 }

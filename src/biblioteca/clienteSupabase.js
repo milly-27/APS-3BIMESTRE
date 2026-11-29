@@ -7,7 +7,8 @@ export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseKey)
 
 let supabaseClient
 
-export function getSupabaseClient() {
+// Valida a configuração e fornece a instância compartilhada do cliente Supabase.
+export function obterClienteSupabase() {
   if (!isSupabaseConfigured) {
     throw new Error(
       'Supabase não configurado. Copie .env.example para .env, preencha a URL do projeto e a chave publicável, e reinicie o servidor.',

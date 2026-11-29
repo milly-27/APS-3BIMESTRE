@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { z } from 'zod'
-import { getSupabaseClient, isSupabaseConfigured } from '../../lib/supabase.js'
+import { obterClienteSupabase, isSupabaseConfigured } from '../../biblioteca/clienteSupabase.js'
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const loginSchema = z.object({
@@ -26,7 +26,8 @@ export const signUpSchema = z.object({
 
 const AuthContext = createContext(null)
 
-export function AuthProvider({ children }) {
+// Mantém a sessão e as operações de autenticação disponíveis na árvore React.
+export function ProvedorAutenticacao({ children }) {
   const [session, setSession] = useState(null)
   const [isLoading, setIsLoading] = useState(isSupabaseConfigured)
   const [authError, setAuthError] = useState(
@@ -39,7 +40,7 @@ export function AuthProvider({ children }) {
       return undefined
     }
 
-    const client = getSupabaseClient()
+    const client = obterClienteSupabase()
     let active = true
 
     client.auth.getSession()
@@ -77,9 +78,10 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
-  async function signIn({ email, password }) {
+  // Autentica a pessoa com e-mail e senha e atualiza a sessão local.
+  async function entrarNaConta({ email, password }) {
     setAuthError('')
-    const { data, error } = await getSupabaseClient().auth.signInWithPassword({
+    const { data, error } = await obterClienteSupabase().auth.signInWithPassword({
       email,
       password,
     })
@@ -92,9 +94,10 @@ export function AuthProvider({ children }) {
     return data
   }
 
-  async function requestSignUpCode({ email }) {
+  // Solicita ao serviço de autenticação o envio do código de cadastro.
+  async function solicitarCodigoCadastro({ email }) {
     setAuthError('')
-    const { error } = await getSupabaseClient().auth.signInWithOtp({
+    const { error } = await obterClienteSupabase().auth.signInWithOtp({
       email,
       options: {
         shouldCreateUser: true,
@@ -106,9 +109,10 @@ export function AuthProvider({ children }) {
     }
   }
 
-  async function verifySignUpCode({ email, token }) {
+  // Valida o código recebido e atualiza a sessão quando houver uma.
+  async function verificarCodigoCadastro({ email, token }) {
     setAuthError('')
-    const { data, error } = await getSupabaseClient().auth.verifyOtp({
+    const { data, error } = await obterClienteSupabase().auth.verifyOtp({
       email,
       token,
       type: 'email',
@@ -125,9 +129,10 @@ export function AuthProvider({ children }) {
     return data
   }
 
-  async function completeSignUp({ displayName, password }) {
+  // Salva o nome de exibição e a senha da conta autenticada.
+  async function concluirCadastro({ displayName, password }) {
     setAuthError('')
-    const client = getSupabaseClient()
+    const client = obterClienteSupabase()
     const { error: profileError } = await client.auth.updateUser({
       data: { display_name: displayName.trim() },
     })
@@ -145,9 +150,10 @@ export function AuthProvider({ children }) {
     }
   }
 
-  async function signUp({ displayName, email, password }) {
+  // Cria uma conta e guarda a sessão retornada pelo serviço.
+  async function cadastrarConta({ displayName, email, password }) {
     setAuthError('')
-    const { data, error } = await getSupabaseClient().auth.signUp({
+    const { data, error } = await obterClienteSupabase().auth.signUp({
       email,
       password,
       options: {
@@ -166,9 +172,10 @@ export function AuthProvider({ children }) {
     return data
   }
 
-  async function signOut() {
+  // Encerra a sessão autenticada e limpa o estado local.
+  async function sairDaConta() {
     setAuthError('')
-    const { error } = await getSupabaseClient().auth.signOut()
+    const { error } = await obterClienteSupabase().auth.signOut()
 
     if (error) {
       throw new Error(`Não foi possível sair da conta: ${error.message}`, { cause: error })
@@ -183,23 +190,24 @@ export function AuthProvider({ children }) {
     pendingScore,
     session,
     setPendingScore,
-    completeSignUp,
-    requestSignUpCode,
-    signIn,
-    signOut,
-    signUp,
-    verifySignUpCode,
+    concluirCadastro,
+    solicitarCodigoCadastro,
+    entrarNaConta,
+    sairDaConta,
+    cadastrarConta,
+    verificarCodigoCadastro,
   }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
+// Acessa o contexto de autenticação e informa quando ele é usado fora do provedor.
 // eslint-disable-next-line react-refresh/only-export-components
-export function useAuth() {
+export function useAutenticacao() {
   const context = useContext(AuthContext)
 
   if (!context) {
-    throw new Error('useAuth deve ser usado dentro de AuthProvider.')
+    throw new Error('useAutenticacao deve ser usado dentro de ProvedorAutenticacao.')
   }
 
   return context

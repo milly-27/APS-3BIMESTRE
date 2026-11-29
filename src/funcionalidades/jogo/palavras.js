@@ -1,4 +1,4 @@
-import { DIFFICULTY_RANGES, getDifficultyForWord } from './gameRules.js'
+import { DIFFICULTY_RANGES, obterDificuldadeDaPalavra } from './regrasJogo.js'
 
 export const WORDS_BY_DIFFICULTY = Object.freeze({
   easy: Object.freeze([
@@ -44,7 +44,8 @@ export const WORDS_BY_DIFFICULTY = Object.freeze({
   ]),
 })
 
-export function getWordsForDifficulty(difficulty) {
+// Retorna as palavras cadastradas para o nível solicitado.
+export function obterPalavrasPorDificuldade(difficulty) {
   const words = WORDS_BY_DIFFICULTY[difficulty]
 
   if (!words) {
@@ -54,7 +55,8 @@ export function getWordsForDifficulty(difficulty) {
   return words
 }
 
-export function chooseWord(difficulty, random = Math.random) {
+// Seleciona uma palavra aleatória e confirma se ela corresponde ao nível.
+export function escolherPalavra(difficulty, random = Math.random) {
   if (typeof random !== 'function') {
     throw new TypeError('O seletor aleatório precisa ser uma função.')
   }
@@ -65,16 +67,17 @@ export function chooseWord(difficulty, random = Math.random) {
     throw new RangeError('O seletor aleatório deve retornar um valor entre 0 e 1.')
   }
 
-  const words = getWordsForDifficulty(difficulty)
+  const words = obterPalavrasPorDificuldade(difficulty)
   const selectedWord = words[Math.floor(value * words.length)]
 
-  if (getDifficultyForWord(selectedWord) !== difficulty) {
+  if (obterDificuldadeDaPalavra(selectedWord) !== difficulty) {
     throw new Error(`A lista de palavras do nível ${difficulty} contém uma palavra inválida.`)
   }
 
   return selectedWord
 }
 
-export function isSupportedDifficulty(difficulty) {
+// Verifica se o nível informado está entre os níveis reconhecidos.
+export function nivelDificuldadeSuportado(difficulty) {
   return Object.hasOwn(DIFFICULTY_RANGES, difficulty)
 }

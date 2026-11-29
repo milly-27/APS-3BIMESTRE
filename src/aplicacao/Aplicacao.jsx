@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { HangmanStage } from './components/Hangman.jsx'
-import { useLetterKeyboard } from './hooks/useLetterKeyboard.js'
+import { PalcoDaForca } from './componentes/Forca.jsx'
+import { useTecladoDeLetras } from './ganchos/useTecladoDeLetras.js'
 import {
   BrowserRouter,
   Link,
@@ -14,41 +14,41 @@ import {
 import {
   loginSchema,
   signUpSchema,
-  AuthProvider,
-  useAuth,
-} from '../features/auth/AuthContext.jsx'
+  ProvedorAutenticacao,
+  useAutenticacao,
+} from '../funcionalidades/autenticacao/ContextoAutenticacao.jsx'
 import {
-  createRoom,
-  isRoomHost,
-  getRoundState,
-  getRoomSnapshot,
-  joinRoom,
-  subscribeToRoom,
-  startRoom,
-  submitGuess,
-} from '../features/rooms/roomService.js'
+  criarSala,
+  ehAnfitriaoDaSala,
+  obterEstadoRodada,
+  obterRetratoSala,
+  entrarNaSala,
+  inscreverNaSala,
+  iniciarPartidaSala,
+  enviarPalpiteSala,
+} from '../funcionalidades/salas/servicoSalas.js'
 import {
-  getLeaderboard,
-  saveBestResult,
-  saveRoomResult,
-} from '../features/ranking/rankingService.js'
+  obterClassificacao,
+  salvarMelhorResultado,
+  salvarResultadoSala,
+} from '../funcionalidades/classificacao/servicoClassificacao.js'
 import {
-  createSoloRound,
-  guessLetter,
+  criarRodadaSolo,
+  registrarPalpite,
   MAX_ERRORS,
-  normalizeWord,
-} from '../features/game/gameRules.js'
+  normalizarPalavra,
+} from '../funcionalidades/jogo/regrasJogo.js'
 import {
-  playGameStartSound,
-  playGuessSound,
-  playRoundEndSound,
-  playSoundEffect,
-  startBackgroundMusic,
-  stopBackgroundMusic,
-} from '../features/settings/audio.js'
-import RoomResultPage from './pages/RoomResultPage.jsx'
-import SceneDecor from './SceneDecor.jsx'
-import './App.css'
+  tocarSomInicioPartida,
+  tocarSomPalpite,
+  tocarSomFimRodada,
+  tocarEfeitoSonoro,
+  iniciarMusicaDeFundo,
+  pararMusicaDeFundo,
+} from '../funcionalidades/configuracoes/som.js'
+import PaginaResultadoSala from './paginas/PaginaResultadoSala.jsx'
+import DecoracaoCenario from './DecoracaoCenario.jsx'
+import './Aplicacao.css'
 
 const settingsStorageKey = 'forca-settings'
 const defaultSettings = {
@@ -70,7 +70,8 @@ const difficulties = [
   { value: 'expert', label: 'Expert', detail: '14 letras ou mais' },
 ]
 
-function DifficultyIcon({ value }) {
+// Desenha o símbolo associado ao nível de dificuldade escolhido.
+function IconeDificuldade({ value }) {
   return (
     <svg className="diff-icon" viewBox="0 0 48 48" aria-hidden="true">
       {value === 'easy' && (
@@ -102,7 +103,8 @@ function DifficultyIcon({ value }) {
   )
 }
 
-function CaveMouth() {
+// Desenha a entrada iluminada da caverna na tela inicial.
+function EntradaDaCaverna() {
   return (
     <div className="cave-mouth" aria-hidden="true">
       <svg viewBox="0 0 400 230">
@@ -131,11 +133,13 @@ function CaveMouth() {
   )
 }
 
-function formatElapsedTime(seconds) {
+// Formata a duração em minutos e segundos para exibição.
+function formatarTempoDecorrido(seconds) {
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-function RankingPage() {
+// Carrega e apresenta os melhores resultados agrupados por dificuldade.
+function PaginaClassificacao() {
   const [entries, setEntries] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
@@ -143,7 +147,7 @@ function RankingPage() {
   useEffect(() => {
     let active = true
 
-    getLeaderboard()
+    obterClassificacao()
       .then((results) => {
         if (active) {
           setEntries(results)
@@ -192,7 +196,7 @@ function RankingPage() {
                       <span className="ranking-position">{String(index + 1).padStart(2, '0')}</span>
                       <strong>{entry.display_name}</strong>
                       <span className="ranking-score">
-                        {formatElapsedTime(entry.elapsed_seconds)}
+                        {formatarTempoDecorrido(entry.elapsed_seconds)}
                         {' · '}
                         {entry.errors} {entry.errors === 1 ? 'erro' : 'erros'}
                       </span>
@@ -208,7 +212,8 @@ function RankingPage() {
   )
 }
 
-function getRegisteredDisplayName(session) {
+// Escolhe um nome de exibição a partir dos dados da sessão.
+function obterNomeExibicaoCadastrado(session) {
   const user = session?.user
   const fromMetadata = user?.user_metadata?.display_name
   const fromEmail = user?.email?.split('@')[0]
@@ -216,15 +221,15 @@ function getRegisteredDisplayName(session) {
 }
 
 // Envia ao Supabase a vitória pendente (solo ou sala) assim que a pessoa estiver logada.
-function useScoreRegistration() {
-  const { pendingScore, session, setPendingScore } = useAuth()
+function useRegistroDePontuacao() {
+  const { pendingScore, session, setPendingScore } = useAutenticacao()
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const savingRef = useRef(null)
   const isRegisteredUser = Boolean(session?.user && !session.user.is_anonymous)
   const isGuest = Boolean(session?.user?.is_anonymous)
-  const displayName = isGuest ? 'Jogador convidado' : getRegisteredDisplayName(session)
+  const displayName = isGuest ? 'Jogador convidado' : obterNomeExibicaoCadastrado(session)
 
   useEffect(() => {
     if (!pendingScore || pendingScore.status !== 'won' || pendingScore.saved || !isRegisteredUser) {
@@ -247,8 +252,8 @@ function useScoreRegistration() {
       errors: score.errors,
     }
     const request = score.roomId
-      ? saveRoomResult({ roomId: score.roomId, ...payload })
-      : saveBestResult(payload)
+      ? salvarResultadoSala({ roomId: score.roomId, ...payload })
+      : salvarMelhorResultado(payload)
 
     request
       .then((isNewRecord) => {
@@ -263,7 +268,8 @@ function useScoreRegistration() {
       .finally(() => setIsSaving(false))
   }, [attempt, displayName, isRegisteredUser, pendingScore, setPendingScore])
 
-  function retry() {
+  // Libera uma nova tentativa de envio da pontuação ao ranking.
+  function tentarNovamente() {
     savingRef.current = null
     setError('')
     setAttempt((current) => current + 1)
@@ -275,11 +281,12 @@ function useScoreRegistration() {
       : 'Resultado recebido. Seu recorde anterior continua valendo.'
     : ''
 
-  return { error, isRegisteredUser, isSaving, notice, pendingScore, retry }
+  return { error, isRegisteredUser, isSaving, notice, pendingScore, tentarNovamente }
 }
 
-function RankingStatus({ registration }) {
-  const { error, isRegisteredUser, isSaving, notice, retry } = registration
+// Apresenta o estado do registro e as opções de autenticação ou nova tentativa.
+function EstadoDoRegistroClassificacao({ registration }) {
+  const { error, isRegisteredUser, isSaving, notice, tentarNovamente } = registration
 
   if (!isRegisteredUser) {
     return (
@@ -297,7 +304,7 @@ function RankingStatus({ registration }) {
     return (
       <span className="ranking-status ranking-status-error" role="alert">
         {error}{' '}
-        <button className="text-button" onClick={retry} type="button">Tentar de novo</button>
+        <button className="text-button" onClick={tentarNovamente} type="button">Tentar de novo</button>
       </span>
     )
   }
@@ -309,9 +316,10 @@ function RankingStatus({ registration }) {
   return null
 }
 
-function ResultPage() {
-  const registration = useScoreRegistration()
-  const { error, isRegisteredUser, isSaving, notice, pendingScore, retry } = registration
+// Apresenta o resultado da partida e o estado de seu registro no ranking.
+function PaginaResultado() {
+  const registration = useRegistroDePontuacao()
+  const { error, isRegisteredUser, isSaving, notice, pendingScore, tentarNovamente } = registration
 
   return (
     <section className={`page-card result-card ${pendingScore?.status ?? ''}`} aria-labelledby="result-title">
@@ -322,7 +330,7 @@ function ResultPage() {
       )}
       {pendingScore && (
         <p className="page-description">
-          Tempo: {formatElapsedTime(pendingScore.elapsedSeconds)}
+          Tempo: {formatarTempoDecorrido(pendingScore.elapsedSeconds)}
           {' · '}
           Erros: {pendingScore.errors}
           {' · '}
@@ -343,7 +351,7 @@ function ResultPage() {
       {error && (
         <div>
           <p className="form-error" role="alert">{error}</p>
-          <button className="button button-secondary" onClick={retry} type="button">Tentar de novo</button>
+          <button className="button button-secondary" onClick={tentarNovamente} type="button">Tentar de novo</button>
         </div>
       )}
       <div className="home-actions">
@@ -354,7 +362,8 @@ function ResultPage() {
   )
 }
 
-function loadSettings() {
+// Lê e valida as configurações salvas, usando os valores iniciais se necessário.
+function carregarConfiguracoes() {
   const savedSettings = window.localStorage.getItem(settingsStorageKey)
   if (!savedSettings) {
     return defaultSettings
@@ -385,10 +394,12 @@ function loadSettings() {
   return parsedSettings
 }
 
-function SettingsPage({ settings, onSettingChange, isModal = false }) {
+// Exibe os controles de áudio e tema, como página ou janela modal.
+function PaginaConfiguracoes({ settings, aoAlterarConfiguracao, isModal = false }) {
   const navigate = useNavigate()
 
-  function closeSettings() {
+  // Fecha a janela de configurações ou retorna a tela inicial.
+  function fecharConfiguracoes() {
     navigate(isModal ? -1 : '/')
   }
 
@@ -397,14 +408,15 @@ function SettingsPage({ settings, onSettingChange, isModal = false }) {
       return undefined
     }
 
-    function handleKeyDown(event) {
+    // Trata uma tecla pressionada conforme a finalidade do componente.
+    function tratarPressionamentoDeTecla(event) {
       if (event.key === 'Escape') {
         navigate(-1)
       }
     }
 
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    window.addEventListener('keydown', tratarPressionamentoDeTecla)
+    return () => window.removeEventListener('keydown', tratarPressionamentoDeTecla)
   }, [isModal, navigate])
 
   return (
@@ -412,7 +424,7 @@ function SettingsPage({ settings, onSettingChange, isModal = false }) {
       className={isModal ? 'settings-overlay' : 'settings-page'}
       onClick={isModal ? (event) => {
         if (event.target === event.currentTarget) {
-          closeSettings()
+          fecharConfiguracoes()
         }
       } : undefined}
     >
@@ -435,7 +447,7 @@ function SettingsPage({ settings, onSettingChange, isModal = false }) {
           <button
             aria-label="Fechar configurações"
             className="settings-close"
-            onClick={closeSettings}
+            onClick={fecharConfiguracoes}
             type="button"
           >
             ×
@@ -452,7 +464,7 @@ function SettingsPage({ settings, onSettingChange, isModal = false }) {
             <input
               aria-label="Efeitos sonoros"
               checked={settings.soundEffects}
-              onChange={(event) => onSettingChange('soundEffects', event.target.checked)}
+              onChange={(event) => aoAlterarConfiguracao('soundEffects', event.target.checked)}
               role="switch"
               type="checkbox"
             />
@@ -466,7 +478,7 @@ function SettingsPage({ settings, onSettingChange, isModal = false }) {
             <input
               aria-label="Música de fundo"
               checked={settings.backgroundMusic}
-              onChange={(event) => onSettingChange('backgroundMusic', event.target.checked)}
+              onChange={(event) => aoAlterarConfiguracao('backgroundMusic', event.target.checked)}
               role="switch"
               type="checkbox"
             />
@@ -481,7 +493,7 @@ function SettingsPage({ settings, onSettingChange, isModal = false }) {
               <input
                 checked={settings.theme === value}
                 name="visual-theme"
-                onChange={() => onSettingChange('theme', value)}
+                onChange={() => aoAlterarConfiguracao('theme', value)}
                 type="radio"
                 value={value}
               />
@@ -496,7 +508,8 @@ function SettingsPage({ settings, onSettingChange, isModal = false }) {
   )
 }
 
-function AuthField({
+// Exibe um campo de autenticação acessível com sua mensagem de erro.
+function CampoAutenticacao({
   id,
   name,
   label,
@@ -529,8 +542,9 @@ function AuthField({
   )
 }
 
-function LoginPage() {
-  const { signIn, pendingScore } = useAuth()
+// Valida os dados do formulário e autentica a pessoa usuária.
+function PaginaEntrada() {
+  const { entrarNaConta, pendingScore } = useAutenticacao()
   const navigate = useNavigate()
   const location = useLocation()
   const [values, setValues] = useState({ email: '', password: '' })
@@ -538,14 +552,16 @@ function LoginPage() {
   const [formError, setFormError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  function updateField(event) {
+  // Atualiza o campo editado e limpa os erros associados a ele.
+  function atualizarCampo(event) {
     const { name, value } = event.target
     setValues((current) => ({ ...current, [name]: value }))
     setFieldErrors((current) => ({ ...current, [name]: '' }))
     setFormError('')
   }
 
-  async function handleSubmit(event) {
+  // Valida os dados e conclui a operação solicitada pelo formulário.
+  async function tratarEnvioFormulario(event) {
     event.preventDefault()
     setFormError('')
 
@@ -560,7 +576,7 @@ function LoginPage() {
     setFieldErrors({})
     setIsSubmitting(true)
     try {
-      await signIn(validation.data)
+      await entrarNaConta(validation.data)
       navigate(pendingScore && !pendingScore.saved ? '/resultado' : location.state?.from?.pathname ?? '/conta', {
         replace: true,
       })
@@ -581,24 +597,24 @@ function LoginPage() {
           Há uma pontuação desta partida pendente. Ela continua apenas na memória durante o login.
         </p>
       )}
-      <form className="room-form auth-form" onSubmit={handleSubmit} noValidate>
-        <AuthField
+      <form className="room-form auth-form" onSubmit={tratarEnvioFormulario} noValidate>
+        <CampoAutenticacao
           autoComplete="email"
           error={fieldErrors.email}
           id="login-email"
           label="E-mail"
           name="email"
-          onChange={updateField}
+          onChange={atualizarCampo}
           type="email"
           value={values.email}
         />
-        <AuthField
+        <CampoAutenticacao
           autoComplete="current-password"
           error={fieldErrors.password}
           id="login-password"
           label="Senha"
           name="password"
-          onChange={updateField}
+          onChange={atualizarCampo}
           type="password"
           value={values.password}
         />
@@ -614,8 +630,9 @@ function LoginPage() {
   )
 }
 
-function SignUpPage() {
-  const { pendingScore, signUp } = useAuth()
+// Valida os dados e conduz a criação de uma nova conta.
+function PaginaCadastro() {
+  const { pendingScore, cadastrarConta } = useAutenticacao()
   const navigate = useNavigate()
   const [values, setValues] = useState({
     displayName: '',
@@ -628,7 +645,8 @@ function SignUpPage() {
   const [notice, setNotice] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  function updateField(event) {
+  // Atualiza o campo editado e limpa os erros associados a ele.
+  function atualizarCampo(event) {
     const { name, value } = event.target
     setValues((current) => ({ ...current, [name]: value }))
     setFieldErrors((current) => ({ ...current, [name]: '' }))
@@ -636,7 +654,8 @@ function SignUpPage() {
     setNotice('')
   }
 
-  async function handleSubmit(event) {
+  // Valida os dados e conclui a operação solicitada pelo formulário.
+  async function tratarEnvioFormulario(event) {
     event.preventDefault()
 
     const validation = signUpSchema.safeParse(values)
@@ -654,7 +673,7 @@ function SignUpPage() {
 
     try {
       const { displayName, email, password } = validation.data
-      const data = await signUp({ displayName, email, password })
+      const data = await cadastrarConta({ displayName, email, password })
 
       if (data.session) {
         navigate(pendingScore && !pendingScore.saved ? '/resultado' : '/conta', { replace: true })
@@ -678,44 +697,44 @@ function SignUpPage() {
           Sua pontuação permanece apenas na memória até terminar o cadastro e o registro.
         </p>
       )}
-      <form className="room-form auth-form" onSubmit={handleSubmit} noValidate>
-        <AuthField
+      <form className="room-form auth-form" onSubmit={tratarEnvioFormulario} noValidate>
+        <CampoAutenticacao
           autoComplete="nickname"
           error={fieldErrors.displayName}
           id="signup-name"
           label="Nome de exibição"
           name="displayName"
-          onChange={updateField}
+          onChange={atualizarCampo}
           type="text"
           value={values.displayName}
         />
-        <AuthField
+        <CampoAutenticacao
           autoComplete="email"
           error={fieldErrors.email}
           id="signup-email"
           label="E-mail"
           name="email"
-          onChange={updateField}
+          onChange={atualizarCampo}
           type="email"
           value={values.email}
         />
-        <AuthField
+        <CampoAutenticacao
           autoComplete="new-password"
           error={fieldErrors.password}
           id="signup-password"
           label="Senha (mínimo 8 caracteres)"
           name="password"
-          onChange={updateField}
+          onChange={atualizarCampo}
           type="password"
           value={values.password}
         />
-        <AuthField
+        <CampoAutenticacao
           autoComplete="new-password"
           error={fieldErrors.confirmPassword}
           id="signup-confirm-password"
           label="Confirmar senha"
           name="confirmPassword"
-          onChange={updateField}
+          onChange={atualizarCampo}
           type="password"
           value={values.confirmPassword}
         />
@@ -732,8 +751,9 @@ function SignUpPage() {
   )
 }
 
-function AccountPage() {
-  const { session, signOut } = useAuth()
+// Exibe os dados da conta e permite encerrar a sessão.
+function PaginaConta() {
+  const { session, sairDaConta } = useAutenticacao()
   const navigate = useNavigate()
   const [error, setError] = useState('')
   const [isSigningOut, setIsSigningOut] = useState(false)
@@ -742,11 +762,12 @@ function AccountPage() {
     ? 'Jogador convidado'
     : (session?.user?.user_metadata?.display_name || 'Jogador')
 
-  async function handleSignOut() {
+  // Encerra a sessão e informa falhas ao sair da conta.
+  async function tratarSaidaDaConta() {
     setError('')
     setIsSigningOut(true)
     try {
-      await signOut()
+      await sairDaConta()
       navigate('/', { replace: true })
     } catch (signOutError) {
       setError(signOutError.message || 'Não foi possível sair da conta.')
@@ -764,7 +785,7 @@ function AccountPage() {
       <button
         className="button button-primary"
         disabled={isSigningOut}
-        onClick={handleSignOut}
+        onClick={tratarSaidaDaConta}
         type="button"
       >
         {isSigningOut ? 'Saindo...' : 'Sair da conta'}
@@ -773,8 +794,9 @@ function AccountPage() {
   )
 }
 
-function ProtectedAccountRoute() {
-  const { isLoading, session, authError } = useAuth()
+// Exige uma sessão válida antes de exibir os dados da conta.
+function RotaProtegidaDaConta() {
+  const { isLoading, session, authError } = useAutenticacao()
   const location = useLocation()
 
   if (isLoading) {
@@ -796,10 +818,11 @@ function ProtectedAccountRoute() {
     )
   }
 
-  return <AccountPage />
+  return <PaginaConta />
 }
 
-function RoomsPage() {
+// Apresenta as opções para criar uma sala ou entrar em uma existente.
+function PaginaSalas() {
   return (
     <section className="page-card room-selection" aria-labelledby="rooms-title">
       <p className="eyebrow">Jogue com seus amigos</p>
@@ -830,7 +853,8 @@ function RoomsPage() {
   )
 }
 
-function RoomSetupPage({ action }) {
+// Valida e envia os dados para criar ou acessar uma sala.
+function PaginaConfiguracaoSala({ action }) {
   const isCreate = action === 'criar'
   const navigate = useNavigate()
   const [displayName, setDisplayName] = useState('')
@@ -839,15 +863,16 @@ function RoomSetupPage({ action }) {
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  async function handleSubmit(event) {
+  // Valida os dados e conclui a operação solicitada pelo formulário.
+  async function tratarEnvioFormulario(event) {
     event.preventDefault()
     setError('')
     setIsSubmitting(true)
 
     try {
       const room = isCreate
-        ? await createRoom({ difficulty, displayName })
-        : await joinRoom({ inviteCode, displayName })
+        ? await criarSala({ difficulty, displayName })
+        : await entrarNaSala({ inviteCode, displayName })
 
       navigate(`/salas/${room.room_id}`, { state: { room } })
     } catch (requestError) {
@@ -866,7 +891,7 @@ function RoomSetupPage({ action }) {
           ? 'Escolha o nível da rodada e um nome para aparecer aos outros participantes.'
           : 'Informe o código de convite e o nome que será exibido aos outros participantes.'}
       </p>
-      <form className="room-form" onSubmit={handleSubmit}>
+      <form className="room-form" onSubmit={tratarEnvioFormulario}>
         <label className="form-field" htmlFor="display-name">
           <span>Seu nome na sala</span>
           <input
@@ -894,7 +919,7 @@ function RoomSetupPage({ action }) {
                     type="radio"
                     value={option.value}
                   />
-                  <DifficultyIcon value={option.value} />
+                  <IconeDificuldade value={option.value} />
                   <span>
                     <strong>{option.label}</strong>
                     <span>{option.detail}</span>
@@ -933,7 +958,8 @@ function RoomSetupPage({ action }) {
   )
 }
 
-function RoomWaitingPage() {
+// Exibe os participantes da sala e acompanha atualizações em tempo real.
+function PaginaEsperaSala() {
   const { roomId } = useParams()
   const navigate = useNavigate()
   const [room, setRoom] = useState(null)
@@ -947,10 +973,11 @@ function RoomWaitingPage() {
   useEffect(() => {
     let active = true
 
-    async function refreshRoom() {
+    // Atualiza os dados da sala e encaminha a partida quando ela começa.
+    async function atualizarDadosDaSala() {
       try {
-        const snapshot = await getRoomSnapshot(roomId)
-        const host = await isRoomHost(roomId)
+        const snapshot = await obterRetratoSala(roomId)
+        const host = await ehAnfitriaoDaSala(roomId)
 
         if (active) {
           setRoom(snapshot.room)
@@ -973,7 +1000,7 @@ function RoomWaitingPage() {
       }
     }
 
-    void refreshRoom()
+    void atualizarDadosDaSala()
 
     let unsubscribe
     void Promise.resolve().then(() => {
@@ -982,11 +1009,11 @@ function RoomWaitingPage() {
       }
 
       try {
-        unsubscribe = subscribeToRoom(roomId, {
-          onRoomChange: () => void refreshRoom(),
-          onPlayersChange: () => void refreshRoom(),
-          onRoundChange: () => void refreshRoom(),
-          onError: (subscriptionError) => {
+        unsubscribe = inscreverNaSala(roomId, {
+          aoAlterarSala: () => void atualizarDadosDaSala(),
+          aoAlterarParticipantes: () => void atualizarDadosDaSala(),
+          aoAlterarRodada: () => void atualizarDadosDaSala(),
+          aoOcorrerErro: (subscriptionError) => {
             if (active) {
               setError(subscriptionError.message || 'A conexão em tempo real foi interrompida.')
             }
@@ -1006,12 +1033,13 @@ function RoomWaitingPage() {
     }
   }, [navigate, roomId])
 
-  async function handleStart() {
+  // Solicita ao serviço o início da partida da sala.
+  async function tratarInicioDaPartida() {
     setError('')
     setIsStarting(true)
 
     try {
-      await startRoom(roomId)
+      await iniciarPartidaSala(roomId)
       navigate(`/salas/${roomId}/jogo`)
     } catch (requestError) {
       setError(requestError.message || 'Não foi possível iniciar a partida.')
@@ -1020,7 +1048,8 @@ function RoomWaitingPage() {
     }
   }
 
-  async function copyInviteCode() {
+  // Copia o código da sala e informa o resultado da operação.
+  async function copiarCodigoConvite() {
     try {
       await navigator.clipboard.writeText(room.invite_code)
       setCopyMessage('Código copiado.')
@@ -1044,7 +1073,7 @@ function RoomWaitingPage() {
           <div className="invite-code-panel">
             <span>Código de convite</span>
             <strong>{room.invite_code}</strong>
-            <button className="button button-secondary" onClick={copyInviteCode} type="button">
+            <button className="button button-secondary" onClick={copiarCodigoConvite} type="button">
               Copiar código
             </button>
             {copyMessage && <span className="field-hint" role="status">{copyMessage}</span>}
@@ -1080,7 +1109,7 @@ function RoomWaitingPage() {
               <button
                 className="button button-primary"
                 disabled={isStarting || players.length < 2}
-                onClick={handleStart}
+                onClick={tratarInicioDaPartida}
                 type="button"
               >
                 {isStarting ? 'Iniciando...' : 'Iniciar partida'}
@@ -1101,10 +1130,11 @@ function RoomWaitingPage() {
 }
 
 
-function RoundPage({ soundEffectsEnabled }) {
+// Sincroniza e apresenta a rodada multijogador, seus palpites e seu resultado.
+function PaginaRodada({ soundEffectsEnabled }) {
   const { roomId } = useParams()
   const navigate = useNavigate()
-  const { setPendingScore } = useAuth()
+  const { setPendingScore } = useAutenticacao()
   const [round, setRound] = useState(null)
   const [seconds, setSeconds] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
@@ -1114,15 +1144,16 @@ function RoundPage({ soundEffectsEnabled }) {
   useEffect(() => {
     let active = true
 
-    async function refreshRound() {
+    // Busca o estado atual da rodada e mantém a assinatura em tempo real.
+    async function atualizarDadosDaRodada() {
       try {
-        const nextRound = await getRoundState(roomId)
+        const nextRound = await obterEstadoRodada(roomId)
         if (active) {
           setRound(nextRound)
           setSeconds(nextRound.elapsed_seconds)
           setError('')
           if (nextRound.status === 'won' || nextRound.status === 'lost') {
-            void getRoomSnapshot(roomId).then((snapshot) => {
+            void obterRetratoSala(roomId).then((snapshot) => {
               if (snapshot.room.status === 'finished') {
                 navigate(`/salas/${roomId}/resultado`, { replace: true })
               }
@@ -1140,7 +1171,7 @@ function RoundPage({ soundEffectsEnabled }) {
       }
     }
 
-    void refreshRound()
+    void atualizarDadosDaRodada()
 
     let unsubscribe
     void Promise.resolve().then(() => {
@@ -1149,11 +1180,11 @@ function RoundPage({ soundEffectsEnabled }) {
       }
 
       try {
-        unsubscribe = subscribeToRoom(roomId, {
-          onRoomChange: () => void refreshRound(),
-          onPlayersChange: () => {},
-          onRoundChange: () => void refreshRound(),
-          onError: (subscriptionError) => {
+        unsubscribe = inscreverNaSala(roomId, {
+          aoAlterarSala: () => void atualizarDadosDaRodada(),
+          aoAlterarParticipantes: () => {},
+          aoAlterarRodada: () => void atualizarDadosDaRodada(),
+          aoOcorrerErro: (subscriptionError) => {
             if (active) {
               setError(subscriptionError.message || 'A conexão em tempo real foi interrompida.')
             }
@@ -1185,7 +1216,8 @@ function RoundPage({ soundEffectsEnabled }) {
     return () => window.clearInterval(timerId)
   }, [round?.status])
 
-  async function handleGuess(letter) {
+  // Valida e registra um palpite, atualizando a rodada e os efeitos sonoros.
+  async function tratarPalpite(letter) {
     if (!round || round.status !== 'in_progress' || isSubmitting) {
       return
     }
@@ -1198,14 +1230,14 @@ function RoundPage({ soundEffectsEnabled }) {
     setError('')
 
     try {
-      const nextRound = await submitGuess(roomId, letter)
+      const nextRound = await enviarPalpiteSala(roomId, letter)
       setRound(nextRound)
       setSeconds(nextRound.elapsed_seconds)
       if (soundEffectsEnabled) {
         if (nextRound.status !== round.status) {
-          playRoundEndSound(nextRound.status)
+          tocarSomFimRodada(nextRound.status)
         } else {
-          playGuessSound(nextRound.correct_letters.includes(letter))
+          tocarSomPalpite(nextRound.correct_letters.includes(letter))
         }
       }
     } catch (requestError) {
@@ -1215,14 +1247,14 @@ function RoundPage({ soundEffectsEnabled }) {
     }
   }
 
-  const elapsedLabel = formatElapsedTime(seconds)
+  const elapsedLabel = formatarTempoDecorrido(seconds)
   const guessedLetters = new Set([
     ...(round?.correct_letters ?? []),
     ...(round?.incorrect_letters ?? []),
   ])
   const isFinished = round?.status === 'won' || round?.status === 'lost'
 
-  useLetterKeyboard(round?.status === 'in_progress' && !isSubmitting, handleGuess)
+  useTecladoDeLetras(round?.status === 'in_progress' && !isSubmitting, tratarPalpite)
 
   useEffect(() => {
     if (!isFinished) {
@@ -1242,7 +1274,7 @@ function RoundPage({ soundEffectsEnabled }) {
     ))
   }, [isFinished, roomId, round, setPendingScore])
 
-  const registration = useScoreRegistration()
+  const registration = useRegistroDePontuacao()
 
   return (
     <section className={`page-card round-card${round ? ' is-playing' : ''}${isFinished ? ` finished-${round.status}` : ''}`} aria-labelledby="round-title">
@@ -1256,7 +1288,7 @@ function RoundPage({ soundEffectsEnabled }) {
 
       {round && (
         <>
-          <HangmanStage errors={round.errors} maxErrors={round.max_errors} status={round.status} />
+          <PalcoDaForca errors={round.errors} maxErrors={round.max_errors} status={round.status} />
 
           <div className="round-game-panel">
             <div className="round-stats">
@@ -1285,7 +1317,7 @@ function RoundPage({ soundEffectsEnabled }) {
                 <strong>{round.status === 'won' ? '🎉 Parabéns!' : '💀 Fim da rodada'}</strong>
                 <span>A palavra era <b>{round.revealed_word}</b>.</span>
                 <span>Seu tempo: {elapsedLabel} · Erros: {round.errors}</span>
-                {round.status === 'won' && <RankingStatus registration={registration} />}
+                {round.status === 'won' && <EstadoDoRegistroClassificacao registration={registration} />}
               </div>
             )}
 
@@ -1300,7 +1332,7 @@ function RoundPage({ soundEffectsEnabled }) {
                     className={`letter-key${isGuessed ? isCorrect ? ' correct' : ' incorrect' : ''}`}
                     disabled={isGuessed || round.status !== 'in_progress' || isSubmitting}
                     key={letter}
-                    onClick={() => void handleGuess(letter)}
+                    onClick={() => void tratarPalpite(letter)}
                     type="button"
                   >
                     {letter}
@@ -1327,12 +1359,13 @@ function RoundPage({ soundEffectsEnabled }) {
   )
 }
 
-function SoloGamePage({ soundEffectsEnabled }) {
+// Controla a partida individual, o cronômetro, os palpites e o resultado.
+function PaginaJogoSolo({ soundEffectsEnabled }) {
   const modeLabel = 'solo'
   const heading = 'Jogar sozinho'
   const eyebrow = 'Modo solo'
-  const { setPendingScore } = useAuth()
-  const registration = useScoreRegistration()
+  const { setPendingScore } = useAutenticacao()
+  const registration = useRegistroDePontuacao()
 
   const [difficulty, setDifficulty] = useState('easy')
   const [round, setRound] = useState(null)
@@ -1341,19 +1374,21 @@ function SoloGamePage({ soundEffectsEnabled }) {
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  function startNewGame(nextDifficulty = difficulty) {
+  // Cria uma rodada individual e reinicia o estado relacionado à partida.
+  function iniciarNovaPartida(nextDifficulty = difficulty) {
     startedAtRef.current = Date.now()
     setPendingScore(null)
-    setRound(createSoloRound(nextDifficulty))
+    setRound(criarRodadaSolo(nextDifficulty))
     setSeconds(0)
     setError('')
     setIsSubmitting(false)
     if (soundEffectsEnabled) {
-      playGameStartSound()
+      tocarSomInicioPartida()
     }
   }
 
-  function changeDifficulty() {
+  // Descarta a rodada atual e prepara a seleção de outro nível.
+  function alterarDificuldade() {
     setPendingScore(null)
     setRound(null)
     setSeconds(0)
@@ -1374,7 +1409,8 @@ function SoloGamePage({ soundEffectsEnabled }) {
     return () => window.clearInterval(timerId)
   }, [roundInProgress])
 
-  async function handleGuess(letter) {
+  // Valida e registra um palpite, atualizando a rodada e os efeitos sonoros.
+  async function tratarPalpite(letter) {
     if (!round || round.status !== 'in_progress' || isSubmitting) {
       return
     }
@@ -1387,13 +1423,13 @@ function SoloGamePage({ soundEffectsEnabled }) {
     setError('')
 
     try {
-      const nextRound = guessLetter(round, letter)
+      const nextRound = registrarPalpite(round, letter)
       setRound(nextRound)
       if (soundEffectsEnabled) {
         if (nextRound.status !== round.status) {
-          playRoundEndSound(nextRound.status)
+          tocarSomFimRodada(nextRound.status)
         } else {
-          playGuessSound(nextRound.correctGuesses.includes(letter))
+          tocarSomPalpite(nextRound.correctGuesses.includes(letter))
         }
       }
     } catch (requestError) {
@@ -1403,7 +1439,7 @@ function SoloGamePage({ soundEffectsEnabled }) {
     }
   }
 
-  const elapsedLabel = formatElapsedTime(seconds)
+  const elapsedLabel = formatarTempoDecorrido(seconds)
   const guessedLetters = new Set([
     ...(round?.correctGuesses ?? []),
     ...(round?.incorrectGuesses ?? []),
@@ -1411,7 +1447,7 @@ function SoloGamePage({ soundEffectsEnabled }) {
   const isFinished = round?.status === 'won' || round?.status === 'lost'
   const errorCount = round?.incorrectGuesses.length ?? 0
 
-  useLetterKeyboard(round?.status === 'in_progress' && !isSubmitting, handleGuess)
+  useTecladoDeLetras(round?.status === 'in_progress' && !isSubmitting, tratarPalpite)
 
   // Guarda o resultado da partida: é isso que o ranking envia ao Supabase quando a pessoa está logada.
   useEffect(() => {
@@ -1450,7 +1486,7 @@ function SoloGamePage({ soundEffectsEnabled }) {
                   type="radio"
                   value={option.value}
                 />
-                <DifficultyIcon value={option.value} />
+                <IconeDificuldade value={option.value} />
                 <span>
                   <strong>{option.label}</strong>
                   <span>{option.detail}</span>
@@ -1467,7 +1503,7 @@ function SoloGamePage({ soundEffectsEnabled }) {
         <div className="home-actions" style={{ justifyContent: 'center' }}>
           <button
             className="button button-primary"
-            onClick={() => startNewGame(difficulty)}
+            onClick={() => iniciarNovaPartida(difficulty)}
             type="button"
           >
             Iniciar partida
@@ -1477,7 +1513,7 @@ function SoloGamePage({ soundEffectsEnabled }) {
 
       {round && (
         <>
-          <HangmanStage errors={errorCount} maxErrors={MAX_ERRORS} status={round.status} />
+          <PalcoDaForca errors={errorCount} maxErrors={MAX_ERRORS} status={round.status} />
 
           <div className="round-game-panel">
             <div className="round-stats">
@@ -1496,7 +1532,7 @@ function SoloGamePage({ soundEffectsEnabled }) {
             <div className="word-display" aria-label="Palavra oculta">
               {Array.from(round.word ?? '').map((letter, index) => (
                 <span className="word-letter" key={`${index}-${letter}`}>
-                  {round.correctGuesses.includes(normalizeWord(letter)) || round.status === 'lost' ? letter : ''}
+                  {round.correctGuesses.includes(normalizarPalavra(letter)) || round.status === 'lost' ? letter : ''}
                 </span>
               ))}
             </div>
@@ -1507,7 +1543,7 @@ function SoloGamePage({ soundEffectsEnabled }) {
                 <span>A palavra era <b>{round.word}</b>.</span>
                 <span>Seu tempo: {elapsedLabel} · Erros: {errorCount}</span>
                 {round.status === 'won'
-                  ? <RankingStatus registration={registration} />
+                  ? <EstadoDoRegistroClassificacao registration={registration} />
                   : <span className="ranking-status">Partidas perdidas não entram no ranking.</span>}
               </div>
             )}
@@ -1523,7 +1559,7 @@ function SoloGamePage({ soundEffectsEnabled }) {
                     className={`letter-key${isGuessed ? isCorrect ? ' correct' : ' incorrect' : ''}`}
                     disabled={isGuessed || round.status !== 'in_progress' || isSubmitting}
                     key={letter}
-                    onClick={() => void handleGuess(letter)}
+                    onClick={() => void tratarPalpite(letter)}
                     type="button"
                   >
                     {letter}
@@ -1533,10 +1569,10 @@ function SoloGamePage({ soundEffectsEnabled }) {
             </div>
 
             <div className="home-actions">
-              <button className="button button-primary" onClick={() => startNewGame()} type="button">
+              <button className="button button-primary" onClick={() => iniciarNovaPartida()} type="button">
                 Nova partida
               </button>
-              <button className="button button-secondary" onClick={changeDifficulty} type="button">
+              <button className="button button-secondary" onClick={alterarDificuldade} type="button">
                 Trocar nível
               </button>
               <NavLink className="button button-secondary" to="/ranking">Ranking</NavLink>
@@ -1548,14 +1584,15 @@ function SoloGamePage({ soundEffectsEnabled }) {
   )
 }
 
-function HomePage() {
+// Apresenta a entrada principal e os caminhos para os modos do jogo.
+function PaginaInicial() {
   return (
     <section className="home-card" aria-labelledby="home-title">
       <div className="home-sign">
         <h1 id="home-title">Jogo da <span>Forca</span></h1>
         <p>Aventura das palavras</p>
       </div>
-      <CaveMouth />
+      <EntradaDaCaverna />
       <p className="page-description">
         Escolha como deseja jogar. Depois selecione o nível e comece a partida.
       </p>
@@ -1568,7 +1605,8 @@ function HomePage() {
   )
 }
 
-function NotFoundPage() {
+// Apresenta uma orientação quando a rota solicitada não existe.
+function PaginaNaoEncontrada() {
   return (
     <section className="page-card" aria-labelledby="not-found-title">
       <p className="eyebrow">Erro 404</p>
@@ -1579,52 +1617,55 @@ function NotFoundPage() {
   )
 }
 
-function AppLayout() {
-  const { session } = useAuth()
+// Monta navegação, rotas, cenário, configurações e controles globais.
+function EstruturaAplicacao() {
+  const { session } = useAutenticacao()
   const location = useLocation()
   const backgroundLocation = location.state?.backgroundLocation
   const scenePath = (backgroundLocation || location).pathname
   const scene = /^\/(solo|salas)/.test(scenePath) ? 'cave' : 'forest'
-  const [settings, setSettings] = useState(loadSettings)
+  const [settings, setSettings] = useState(carregarConfiguracoes)
 
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme
     window.localStorage.setItem(settingsStorageKey, JSON.stringify(settings))
   }, [settings])
 
-  function updateSetting(name, value) {
+  // Atualiza uma preferência e aplica imediatamente mudanças na música.
+  function atualizarConfiguracao(name, value) {
     setSettings((currentSettings) => ({ ...currentSettings, [name]: value }))
 
     if (name === 'backgroundMusic') {
       if (value) {
-        startBackgroundMusic()
+        iniciarMusicaDeFundo()
       } else {
-        stopBackgroundMusic()
+        pararMusicaDeFundo()
       }
     }
   }
 
-  function handleAppClick(event) {
+  // Aciona efeitos de interface e inicia a música conforme as preferências.
+  function tratarCliqueNaAplicacao(event) {
     if (!(event.target instanceof Element)) {
       return
     }
 
     const clickedControl = event.target.closest('a, input, label, button:not(.letter-key):not(.button)')
     if (settings.soundEffects && clickedControl) {
-      playSoundEffect()
+      tocarEfeitoSonoro()
     }
     if (settings.backgroundMusic) {
-      startBackgroundMusic()
+      iniciarMusicaDeFundo()
     }
   }
 
   const settingsPage = (
-    <SettingsPage settings={settings} onSettingChange={updateSetting} />
+    <PaginaConfiguracoes settings={settings} aoAlterarConfiguracao={atualizarConfiguracao} />
   )
 
   return (
-    <div className="app-shell" data-scene={scene} onClickCapture={handleAppClick}>
-      <SceneDecor />
+    <div className="app-shell" data-scene={scene} onClickCapture={tratarCliqueNaAplicacao}>
+      <DecoracaoCenario />
       <header className="site-header">
         <NavLink className="brand" to="/" aria-label="Jogo da Forca — início">
           FORCA<span>.</span>
@@ -1647,27 +1688,27 @@ function AppLayout() {
 
       <main className="page-content">
         <Routes location={backgroundLocation || location}>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/solo" element={<SoloGamePage soundEffectsEnabled={settings.soundEffects} />} />
-          <Route path="/salas" element={<RoomsPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/cadastro" element={<SignUpPage />} />
-          <Route path="/resultado" element={<ResultPage />} />
-          <Route path="/salas/:roomId/resultado" element={<RoomResultPage />} />
-          <Route path="/ranking" element={<RankingPage />} />
-          <Route path="/conta" element={<ProtectedAccountRoute />} />
+          <Route path="/" element={<PaginaInicial />} />
+          <Route path="/solo" element={<PaginaJogoSolo soundEffectsEnabled={settings.soundEffects} />} />
+          <Route path="/salas" element={<PaginaSalas />} />
+          <Route path="/login" element={<PaginaEntrada />} />
+          <Route path="/cadastro" element={<PaginaCadastro />} />
+          <Route path="/resultado" element={<PaginaResultado />} />
+          <Route path="/salas/:roomId/resultado" element={<PaginaResultadoSala />} />
+          <Route path="/ranking" element={<PaginaClassificacao />} />
+          <Route path="/conta" element={<RotaProtegidaDaConta />} />
           <Route path="/configuracoes" element={settingsPage} />
-          <Route path="/salas/criar" element={<RoomSetupPage action="criar" />} />
-          <Route path="/salas/entrar" element={<RoomSetupPage action="entrar" />} />
-          <Route path="/salas/:roomId/jogo" element={<RoundPage soundEffectsEnabled={settings.soundEffects} />} />
-          <Route path="/salas/:roomId" element={<RoomWaitingPage />} />
-          <Route path="*" element={<NotFoundPage />} />
+          <Route path="/salas/criar" element={<PaginaConfiguracaoSala action="criar" />} />
+          <Route path="/salas/entrar" element={<PaginaConfiguracaoSala action="entrar" />} />
+          <Route path="/salas/:roomId/jogo" element={<PaginaRodada soundEffectsEnabled={settings.soundEffects} />} />
+          <Route path="/salas/:roomId" element={<PaginaEsperaSala />} />
+          <Route path="*" element={<PaginaNaoEncontrada />} />
         </Routes>
         {backgroundLocation && (
           <Routes location={location}>
             <Route
               path="/configuracoes"
-              element={<SettingsPage settings={settings} onSettingChange={updateSetting} isModal />}
+              element={<PaginaConfiguracoes settings={settings} aoAlterarConfiguracao={atualizarConfiguracao} isModal />}
             />
           </Routes>
         )}
@@ -1676,14 +1717,15 @@ function AppLayout() {
   )
 }
 
-function App() {
+// Inicializa o roteamento e disponibiliza o contexto de autenticação.
+function Aplicacao() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <AppLayout />
-      </AuthProvider>
+      <ProvedorAutenticacao>
+        <EstruturaAplicacao />
+      </ProvedorAutenticacao>
     </BrowserRouter>
   )
 }
 
-export default App
+export default Aplicacao

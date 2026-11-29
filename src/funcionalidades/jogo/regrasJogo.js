@@ -1,4 +1,4 @@
-import { chooseWord } from './words.js'
+import { escolherPalavra } from './palavras.js'
 
 export const MAX_ERRORS = 10
 
@@ -9,7 +9,8 @@ export const DIFFICULTY_RANGES = Object.freeze({
   expert: Object.freeze({ min: 14, max: Infinity }),
 })
 
-export function normalizeWord(word) {
+// Remove diacríticos e normaliza a palavra em letras maiúsculas.
+export function normalizarPalavra(word) {
   if (typeof word !== 'string' || word.trim().length === 0) {
     throw new TypeError('A palavra precisa ser um texto não vazio.')
   }
@@ -20,8 +21,9 @@ export function normalizeWord(word) {
     .toLocaleUpperCase('pt-BR')
 }
 
-export function getDifficultyForWord(word) {
-  const normalized = normalizeWord(word)
+// Determina o nível correspondente ao comprimento de uma palavra válida.
+export function obterDificuldadeDaPalavra(word) {
+  const normalized = normalizarPalavra(word)
 
   if (!/^[A-Z]+$/.test(normalized)) {
     throw new TypeError('A palavra deve conter apenas letras, sem espaços.')
@@ -34,8 +36,9 @@ export function getDifficultyForWord(word) {
   ))?.[0] ?? null
 }
 
-export function createRound(word, maxErrors = MAX_ERRORS) {
-  const normalizedWord = normalizeWord(word)
+// Cria o estado inicial de uma rodada após validar a palavra e o limite de erros.
+export function criarRodada(word, maxErrors = MAX_ERRORS) {
+  const normalizedWord = normalizarPalavra(word)
 
   if (!/^[A-Z]+$/.test(normalizedWord)) {
     throw new TypeError('A palavra deve conter apenas letras, sem espaços.')
@@ -54,8 +57,9 @@ export function createRound(word, maxErrors = MAX_ERRORS) {
   }
 }
 
-export function guessLetter(round, input) {
-  const letter = normalizeWord(input.trim())
+// Atualiza a rodada de acordo com o palpite e determina seu status.
+export function registrarPalpite(round, input) {
+  const letter = normalizarPalavra(input.trim())
 
   if (!/^[A-Z]$/.test(letter)) {
     throw new TypeError('Informe apenas uma letra.')
@@ -69,7 +73,7 @@ export function guessLetter(round, input) {
     return round
   }
 
-  const normalizedWord = normalizeWord(round.word)
+  const normalizedWord = normalizarPalavra(round.word)
 
   if (normalizedWord.includes(letter)) {
     const correctGuesses = [...round.correctGuesses, letter]
@@ -93,15 +97,17 @@ export function guessLetter(round, input) {
   }
 }
 
-export function createSoloRound(difficulty, random = Math.random) {
+// Escolhe uma palavra do nível e cria uma rodada individual.
+export function criarRodadaSolo(difficulty, random = Math.random) {
   if (!Object.hasOwn(DIFFICULTY_RANGES, difficulty)) {
     throw new RangeError(`Nível de dificuldade inválido: ${difficulty}`)
   }
 
-  return createRound(chooseWord(difficulty, random), MAX_ERRORS)
+  return criarRodada(escolherPalavra(difficulty, random), MAX_ERRORS)
 }
 
-export function compareResults(first, second) {
+// Compara resultados pelo tempo e usa erros como critério de desempate.
+export function compararResultados(first, second) {
   for (const result of [first, second]) {
     if (
       !Number.isFinite(result?.elapsedSeconds)

@@ -22,7 +22,8 @@ let nextStepTime = 0
 let stepIndex = 0
 let visibilityBound = false
 
-const midiToHz = (midi) => 440 * 2 ** ((midi - 69) / 12)
+// Converte uma nota MIDI para a frequência correspondente em hertz.
+const notaMidiParaHertz = (midi) => 440 * 2 ** ((midi - 69) / 12)
 
 /* ---------- Partitura ---------- */
 
@@ -76,7 +77,8 @@ const melodyByStep = new Map()
 
 /* ---------- Infra ---------- */
 
-function createNoiseBuffer(context) {
+// Gera amostras de ruído usadas na síntese dos efeitos sonoros.
+function criarBufferDeRuido(context) {
   const length = context.sampleRate
   const buffer = context.createBuffer(1, length, context.sampleRate)
   const data = buffer.getChannelData(0)
@@ -86,7 +88,8 @@ function createNoiseBuffer(context) {
   return buffer
 }
 
-function createBus(context) {
+// Configura compressão, volume mestre e canais separados de música e efeitos.
+function criarBarramentoAudio(context) {
   const compressor = context.createDynamicsCompressor()
   compressor.threshold.value = -16
   compressor.knee.value = 12
@@ -120,7 +123,8 @@ function createBus(context) {
   return { input: compressor, music, sfx }
 }
 
-function getAudio() {
+// Inicializa sob demanda o contexto e os recursos compartilhados de áudio.
+function obterAudio() {
   if (typeof window === 'undefined') {
     return null
   }
@@ -132,16 +136,17 @@ function getAudio() {
     }
 
     audioContext = new AudioContextConstructor()
-    bus = createBus(audioContext)
+    bus = criarBarramentoAudio(audioContext)
     musicGain = bus.music
     sfxGain = bus.sfx
-    noiseBuffer = createNoiseBuffer(audioContext)
+    noiseBuffer = criarBufferDeRuido(audioContext)
   }
 
   return { context: audioContext, musicGain, sfxGain, noiseBuffer }
 }
 
-function resumeAudioContext(context) {
+// Retoma o contexto de áudio quando o navegador o mantém suspenso.
+function retomarContextoAudio(context) {
   if (context.state === 'suspended') {
     void context.resume().catch((error) => {
       console.error('Não foi possível iniciar o áudio.', error)
@@ -149,7 +154,8 @@ function resumeAudioContext(context) {
   }
 }
 
-function bindVisibility() {
+// Suspende ou retoma a reprodução quando a aba fica oculta ou visível.
+function vincularEventoVisibilidade() {
   if (visibilityBound || typeof document === 'undefined') {
     return
   }
@@ -163,14 +169,15 @@ function bindVisibility() {
     if (document.hidden) {
       void audioContext.suspend().catch(() => {})
     } else if (schedulerId) {
-      resumeAudioContext(audioContext)
+      retomarContextoAudio(audioContext)
     }
   })
 }
 
 /* ---------- Instrumentos ---------- */
 
-function tone(context, destination, {
+// Sintetiza uma nota com envelope, oscilador e filtros configuráveis.
+function tocarTom(context, destination, {
   frequency,
   start,
   duration,
@@ -226,7 +233,8 @@ function tone(context, destination, {
   oscillator.stop(stop + 0.02)
 }
 
-function noise(context, destination, buffer, {
+// Sintetiza um ruído filtrado com duração e volume definidos.
+function tocarRuido(context, destination, buffer, {
   start,
   duration,
   volume = 0.2,
@@ -250,8 +258,9 @@ function noise(context, destination, buffer, {
   source.stop(start + duration + 0.02)
 }
 
-function kick(context, destination, start) {
-  tone(context, destination, {
+// Produz a batida grave do bumbo usando uma varredura de frequência.
+function tocarBumbo(context, destination, start) {
+  tocarTom(context, destination, {
     frequency: 160,
     endFrequency: 42,
     start,
@@ -263,15 +272,16 @@ function kick(context, destination, start) {
   })
 }
 
-function snare(context, destination, buffer, start) {
-  noise(context, destination, buffer, {
+// Combina ruído filtrado e tom grave para produzir a caixa da bateria.
+function tocarCaixa(context, destination, buffer, start) {
+  tocarRuido(context, destination, buffer, {
     start,
     duration: 0.14,
     volume: 0.5,
     filterType: 'bandpass',
     filterFrequency: 2200,
   })
-  tone(context, destination, {
+  tocarTom(context, destination, {
     frequency: 210,
     endFrequency: 120,
     start,
@@ -283,8 +293,9 @@ function snare(context, destination, buffer, start) {
   })
 }
 
-function hat(context, destination, buffer, start, open = false) {
-  noise(context, destination, buffer, {
+// Produz o chimbal fechado ou aberto com ruído de alta frequência.
+function tocarChimbal(context, destination, buffer, start, open = false) {
+  tocarRuido(context, destination, buffer, {
     start,
     duration: open ? 0.16 : 0.04,
     volume: open ? 0.2 : 0.14,
@@ -295,33 +306,34 @@ function hat(context, destination, buffer, start, open = false) {
 
 /* ---------- Música de fundo ---------- */
 
-export function scheduleMusicStep(context, destination, buffer, step, time) {
+// Agenda bateria, baixo, acordes e melodia para uma etapa da música.
+export function programarEtapaMusical(context, destination, buffer, step, time) {
   const bar = Math.floor(step / 16)
   const inBar = step % 16
 
   // Bateria
   if (inBar % 4 === 0) {
-    kick(context, destination, time)
+    tocarBumbo(context, destination, time)
   }
   if (inBar === 10 && bar % 2 === 1) {
-    kick(context, destination, time)
+    tocarBumbo(context, destination, time)
   }
   if (inBar === 4 || inBar === 12) {
-    snare(context, destination, buffer, time)
+    tocarCaixa(context, destination, buffer, time)
   }
   if (step % 8 === 7 && inBar === 15 && bar % 4 === 3) {
-    snare(context, destination, buffer, time)
+    tocarCaixa(context, destination, buffer, time)
   }
   if (inBar % 2 === 0) {
-    hat(context, destination, buffer, time, inBar === 14)
+    tocarChimbal(context, destination, buffer, time, inBar === 14)
   }
 
   // Baixo "pula-pula": raiz, oitava, raiz, oitava…
   if (inBar % 2 === 0 && inBar < 12) {
     const root = chordRoots[bar]
     const midi = (inBar / 2) % 2 === 0 ? root : root + 12
-    tone(context, destination, {
-      frequency: midiToHz(midi),
+    tocarTom(context, destination, {
+      frequency: notaMidiParaHertz(midi),
       start: time,
       duration: STEP_SECONDS * 1.6,
       type: 'sawtooth',
@@ -331,8 +343,8 @@ export function scheduleMusicStep(context, destination, buffer, step, time) {
       filterFrequency: 700,
     })
   } else if (inBar === 12) {
-    tone(context, destination, {
-      frequency: midiToHz(chordRoots[bar] + 7),
+    tocarTom(context, destination, {
+      frequency: notaMidiParaHertz(chordRoots[bar] + 7),
       start: time,
       duration: STEP_SECONDS * 1.6,
       type: 'sawtooth',
@@ -342,8 +354,8 @@ export function scheduleMusicStep(context, destination, buffer, step, time) {
       filterFrequency: 700,
     })
   } else if (inBar === 14) {
-    tone(context, destination, {
-      frequency: midiToHz(chordRoots[bar] + 12),
+    tocarTom(context, destination, {
+      frequency: notaMidiParaHertz(chordRoots[bar] + 12),
       start: time,
       duration: STEP_SECONDS * 1.6,
       type: 'sawtooth',
@@ -357,8 +369,8 @@ export function scheduleMusicStep(context, destination, buffer, step, time) {
   // "Stabs" de acorde no contratempo
   if (inBar % 4 === 2) {
     for (const midi of chordStabs[bar]) {
-      tone(context, destination, {
-        frequency: midiToHz(midi),
+      tocarTom(context, destination, {
+        frequency: notaMidiParaHertz(midi),
         start: time,
         duration: STEP_SECONDS * 1.2,
         type: 'square',
@@ -373,9 +385,9 @@ export function scheduleMusicStep(context, destination, buffer, step, time) {
   // Melodia
   const note = melodyByStep.get(step)
   if (note) {
-    const frequency = midiToHz(note.midi)
+    const frequency = notaMidiParaHertz(note.midi)
     const duration = note.length * STEP_SECONDS * 0.92
-    tone(context, destination, {
+    tocarTom(context, destination, {
       frequency,
       start: time,
       duration,
@@ -386,7 +398,7 @@ export function scheduleMusicStep(context, destination, buffer, step, time) {
       filterFrequency: 5200,
       vibrato: note.length >= 4 ? 12 : 0,
     })
-    tone(context, destination, {
+    tocarTom(context, destination, {
       frequency,
       start: time,
       duration,
@@ -399,8 +411,9 @@ export function scheduleMusicStep(context, destination, buffer, step, time) {
   }
 }
 
-function runScheduler() {
-  const audio = getAudio()
+// Mantém a música programada adiantada em relação ao relógio do áudio.
+function executarAgendadorMusical() {
+  const audio = obterAudio()
   if (!audio) {
     return
   }
@@ -411,31 +424,33 @@ function runScheduler() {
   }
 
   while (nextStepTime < context.currentTime + LOOKAHEAD_SECONDS) {
-    scheduleMusicStep(context, audio.musicGain, audio.noiseBuffer, stepIndex, nextStepTime)
+    programarEtapaMusical(context, audio.musicGain, audio.noiseBuffer, stepIndex, nextStepTime)
     nextStepTime += STEP_SECONDS
     stepIndex = (stepIndex + 1) % TOTAL_STEPS
   }
 }
 
-export function startBackgroundMusic() {
+// Inicializa o contexto e inicia o agendamento contínuo da música de fundo.
+export function iniciarMusicaDeFundo() {
   if (schedulerId) {
     return
   }
 
-  const audio = getAudio()
+  const audio = obterAudio()
   if (!audio) {
     return
   }
 
-  bindVisibility()
-  resumeAudioContext(audio.context)
+  vincularEventoVisibilidade()
+  retomarContextoAudio(audio.context)
   stepIndex = 0
   nextStepTime = audio.context.currentTime + 0.08
-  runScheduler()
-  schedulerId = window.setInterval(runScheduler, SCHEDULER_INTERVAL_MS)
+  executarAgendadorMusical()
+  schedulerId = window.setInterval(executarAgendadorMusical, SCHEDULER_INTERVAL_MS)
 }
 
-export function stopBackgroundMusic() {
+// Interrompe o agendador da música de fundo, se estiver ativo.
+export function pararMusicaDeFundo() {
   if (schedulerId) {
     window.clearInterval(schedulerId)
     schedulerId = undefined
@@ -443,8 +458,8 @@ export function stopBackgroundMusic() {
 }
 
 // Abaixa a música por alguns segundos para o jingle de vitória/derrota aparecer.
-function duckBackgroundMusic(seconds) {
-  const audio = getAudio()
+function reduzirVolumeMusicaDeFundo(seconds) {
+  const audio = obterAudio()
   if (!audio || !schedulerId) {
     return
   }
@@ -461,15 +476,16 @@ function duckBackgroundMusic(seconds) {
 
 /* ---------- Efeitos e jingles ---------- */
 
-export function scheduleWinJingle(context, destination, buffer, start) {
-  const hz = midiToHz
+// Agenda as notas e os efeitos que compõem a fanfarra de vitória.
+export function programarToqueVitoria(context, destination, buffer, start) {
+  const hz = notaMidiParaHertz
   // "Tá-dá-dá-dááá!" em dó maior
   const run = [
     [72, 0, 0.11], [76, 0.11, 0.11], [79, 0.22, 0.11], [84, 0.33, 0.2],
     [79, 0.58, 0.11], [84, 0.69, 0.11], [88, 0.8, 0.9],
   ]
   for (const [midi, offset, length] of run) {
-    tone(context, destination, {
+    tocarTom(context, destination, {
       frequency: hz(midi),
       start: start + offset,
       duration: length,
@@ -480,7 +496,7 @@ export function scheduleWinJingle(context, destination, buffer, start) {
       filterFrequency: 6000,
       vibrato: length > 0.5 ? 14 : 0,
     })
-    tone(context, destination, {
+    tocarTom(context, destination, {
       frequency: hz(midi),
       start: start + offset,
       duration: length,
@@ -494,7 +510,7 @@ export function scheduleWinJingle(context, destination, buffer, start) {
 
   // Acorde final cheio
   for (const midi of [60, 64, 67, 72, 76]) {
-    tone(context, destination, {
+    tocarTom(context, destination, {
       frequency: hz(midi),
       start: start + 0.8,
       duration: 1.1,
@@ -508,7 +524,7 @@ export function scheduleWinJingle(context, destination, buffer, start) {
 
   // Brilhos subindo
   ;[96, 100, 103, 108, 100, 103, 108, 112].forEach((midi, index) => {
-    tone(context, destination, {
+    tocarTom(context, destination, {
       frequency: hz(midi),
       start: start + 1.0 + index * 0.075,
       duration: 0.08,
@@ -519,9 +535,9 @@ export function scheduleWinJingle(context, destination, buffer, start) {
     })
   })
 
-  kick(context, destination, start)
-  kick(context, destination, start + 0.8)
-  noise(context, destination, buffer, {
+  tocarBumbo(context, destination, start)
+  tocarBumbo(context, destination, start + 0.8)
+  tocarRuido(context, destination, buffer, {
     start: start + 0.8,
     duration: 0.5,
     volume: 0.22,
@@ -530,7 +546,8 @@ export function scheduleWinJingle(context, destination, buffer, start) {
   })
 }
 
-export function scheduleLoseJingle(context, destination, buffer, start) {
+// Agenda as notas descendentes e os efeitos do jingle de derrota.
+export function programarToqueDerrota(context, destination, buffer, start) {
   // "Whaa, whaa, whaa, whaaaaa" — trombone triste
   const slides = [
     [392, 370, 0, 0.36],
@@ -540,7 +557,7 @@ export function scheduleLoseJingle(context, destination, buffer, start) {
   ]
   for (const [from, to, offset, length] of slides) {
     const isLast = length > 1
-    tone(context, destination, {
+    tocarTom(context, destination, {
       frequency: from,
       endFrequency: to,
       start: start + offset,
@@ -552,7 +569,7 @@ export function scheduleLoseJingle(context, destination, buffer, start) {
       filterFrequency: isLast ? 1300 : 1700,
       vibrato: isLast ? 40 : 0,
     })
-    tone(context, destination, {
+    tocarTom(context, destination, {
       frequency: from / 2,
       endFrequency: to / 2,
       start: start + offset,
@@ -564,8 +581,8 @@ export function scheduleLoseJingle(context, destination, buffer, start) {
     })
   }
 
-  kick(context, destination, start + 1.2)
-  noise(context, destination, buffer, {
+  tocarBumbo(context, destination, start + 1.2)
+  tocarRuido(context, destination, buffer, {
     start: start + 1.2,
     duration: 0.25,
     volume: 0.12,
@@ -574,19 +591,21 @@ export function scheduleLoseJingle(context, destination, buffer, start) {
   })
 }
 
-function withAudio(callback) {
-  const audio = getAudio()
+// Obtém o contexto de áudio ativo antes de executar um efeito sonoro.
+function executarComAudio(callback) {
+  const audio = obterAudio()
   if (!audio) {
     return
   }
 
-  resumeAudioContext(audio.context)
+  retomarContextoAudio(audio.context)
   callback(audio, audio.context.currentTime + 0.02)
 }
 
-export function playSoundEffect() {
-  withAudio(({ context, sfxGain }, now) => {
-    tone(context, sfxGain, {
+// Reproduz o efeito curto usado em interações gerais da interface.
+export function tocarEfeitoSonoro() {
+  executarComAudio(({ context, sfxGain }, now) => {
+    tocarTom(context, sfxGain, {
       frequency: 880,
       endFrequency: 1320,
       start: now,
@@ -600,11 +619,12 @@ export function playSoundEffect() {
   })
 }
 
-export function playGameStartSound() {
-  withAudio(({ context, sfxGain }, now) => {
+// Reproduz a sequência musical curta que anuncia uma nova partida.
+export function tocarSomInicioPartida() {
+  executarComAudio(({ context, sfxGain }, now) => {
     ;[67, 72, 76, 79].forEach((midi, index) => {
-      tone(context, sfxGain, {
-        frequency: midiToHz(midi),
+      tocarTom(context, sfxGain, {
+        frequency: notaMidiParaHertz(midi),
         start: now + index * 0.07,
         duration: 0.1,
         type: 'square',
@@ -617,12 +637,13 @@ export function playGameStartSound() {
   })
 }
 
-export function playGuessSound(isCorrect) {
-  withAudio(({ context, sfxGain, noiseBuffer: buffer }, now) => {
+// Reproduz o efeito correspondente a um palpite certo ou errado.
+export function tocarSomPalpite(isCorrect) {
+  executarComAudio(({ context, sfxGain, noiseBuffer: buffer }, now) => {
     if (isCorrect) {
       ;[79, 86].forEach((midi, index) => {
-        tone(context, sfxGain, {
-          frequency: midiToHz(midi),
+        tocarTom(context, sfxGain, {
+          frequency: notaMidiParaHertz(midi),
           start: now + index * 0.07,
           duration: 0.12,
           type: 'square',
@@ -635,7 +656,7 @@ export function playGuessSound(isCorrect) {
       return
     }
 
-    tone(context, sfxGain, {
+    tocarTom(context, sfxGain, {
       frequency: 220,
       endFrequency: 90,
       start: now,
@@ -646,7 +667,7 @@ export function playGuessSound(isCorrect) {
       release: 0.08,
       filterFrequency: 1400,
     })
-    noise(context, sfxGain, buffer, {
+    tocarRuido(context, sfxGain, buffer, {
       start: now,
       duration: 0.08,
       volume: 0.12,
@@ -656,16 +677,17 @@ export function playGuessSound(isCorrect) {
   })
 }
 
-export function playRoundEndSound(status) {
-  withAudio(({ context, sfxGain, noiseBuffer: buffer }, now) => {
+// Atenua a música e agenda o jingle adequado ao resultado da rodada.
+export function tocarSomFimRodada(status) {
+  executarComAudio(({ context, sfxGain, noiseBuffer: buffer }, now) => {
     if (status === 'won') {
-      duckBackgroundMusic(2.6)
-      scheduleWinJingle(context, sfxGain, buffer, now + 0.05)
+      reduzirVolumeMusicaDeFundo(2.6)
+      programarToqueVitoria(context, sfxGain, buffer, now + 0.05)
       return
     }
 
-    duckBackgroundMusic(3)
-    scheduleLoseJingle(context, sfxGain, buffer, now + 0.05)
+    reduzirVolumeMusicaDeFundo(3)
+    programarToqueDerrota(context, sfxGain, buffer, now + 0.05)
   })
 }
 
@@ -673,6 +695,6 @@ export function playRoundEndSound(status) {
 export const __audioTesting = {
   TOTAL_STEPS,
   STEP_SECONDS,
-  createNoiseBuffer,
-  createBus,
+  criarBufferDeRuido,
+  criarBarramentoAudio,
 }

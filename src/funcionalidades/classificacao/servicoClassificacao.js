@@ -1,19 +1,21 @@
-import { getSupabaseClient, isSupabaseConfigured } from '../../lib/supabase.js'
+import { obterClienteSupabase, isSupabaseConfigured } from '../../biblioteca/clienteSupabase.js'
 
 const DIFFICULTIES = ['easy', 'medium', 'hard', 'expert']
 const VALID_DIFFICULTIES = new Set(DIFFICULTIES)
 
-function getClient() {
+// Verifica a configuração do Supabase e retorna o cliente compartilhado.
+function obterCliente() {
   if (!isSupabaseConfigured) {
     throw new Error(
       'Supabase não configurado. Copie .env.example para .env, preencha as variáveis e reinicie o servidor.',
     )
   }
 
-  return getSupabaseClient()
+  return obterClienteSupabase()
 }
 
-export async function saveBestResult({ displayName, difficulty, elapsedSeconds, errors }) {
+// Valida e envia o resultado individual para o ranking.
+export async function salvarMelhorResultado({ displayName, difficulty, elapsedSeconds, errors }) {
   if (
     typeof displayName !== 'string'
     || displayName.trim().length < 1
@@ -34,7 +36,7 @@ export async function saveBestResult({ displayName, difficulty, elapsedSeconds, 
     throw new TypeError('A quantidade de erros do resultado é inválida.')
   }
 
-  const { data, error } = await getClient().rpc('save_ranking_result', {
+  const { data, error } = await obterCliente().rpc('save_ranking_result', {
     p_display_name: displayName.trim(),
     p_difficulty: difficulty,
     p_elapsed_seconds: elapsedSeconds,
@@ -52,7 +54,8 @@ export async function saveBestResult({ displayName, difficulty, elapsedSeconds, 
   return data
 }
 
-export async function saveRoomResult({ roomId, displayName, difficulty, elapsedSeconds, errors }) {
+// Valida e envia o resultado de uma partida de sala.
+export async function salvarResultadoSala({ roomId, displayName, difficulty, elapsedSeconds, errors }) {
   if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(roomId)) {
     throw new TypeError('Identificador da sala inválido.')
   }
@@ -77,7 +80,7 @@ export async function saveRoomResult({ roomId, displayName, difficulty, elapsedS
     throw new TypeError('A quantidade de erros do resultado é inválida.')
   }
 
-  const { data, error } = await getClient().rpc('save_room_ranking_result', {
+  const { data, error } = await obterCliente().rpc('save_room_ranking_result', {
     p_room_id: roomId,
     p_display_name: displayName.trim(),
     p_difficulty: difficulty,
@@ -96,8 +99,9 @@ export async function saveRoomResult({ roomId, displayName, difficulty, elapsedS
   return data
 }
 
-export async function getLeaderboard() {
-  const client = getClient()
+// Busca os dez melhores resultados de cada nível de dificuldade.
+export async function obterClassificacao() {
+  const client = obterCliente()
   const entries = await Promise.all(DIFFICULTIES.map(async (difficulty) => {
     const { data, error } = await client
       .from('leaderboard')
@@ -120,12 +124,13 @@ export async function getLeaderboard() {
   return Object.fromEntries(entries)
 }
 
-export async function getRoomLeaderboard(roomId) {
+// Busca os melhores resultados associados a uma sala.
+export async function obterClassificacaoSala(roomId) {
   if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(roomId)) {
     throw new TypeError('Identificador da sala inválido.')
   }
 
-  const { data, error } = await getClient()
+  const { data, error } = await obterCliente()
     .from('room_leaderboard')
     .select('room_id, display_name, difficulty, elapsed_seconds, errors, updated_at')
     .eq('room_id', roomId)

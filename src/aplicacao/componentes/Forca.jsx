@@ -1,9 +1,10 @@
-import { MAX_ERRORS } from '../../features/game/gameRules.js'
+import { MAX_ERRORS } from '../../funcionalidades/jogo/regrasJogo.js'
 
 const HANGMAN_PART_COUNT = 10
 const confettiColors = ['#f2bd4b', '#7fd36b', '#f29bc6', '#b685ff', '#ff9a3c', '#8fd3ff']
 
-function Confetti() {
+// Exibe partículas animadas para celebrar uma vitória.
+function Confetes() {
   return (
     <div className="confetti" aria-hidden="true">
       {Array.from({ length: 28 }, (_, index) => (
@@ -22,7 +23,8 @@ function Confetti() {
   )
 }
 
-function Lives({ errors, maxErrors }) {
+// Representa visualmente quantas tentativas ainda restam.
+function VidasRestantes({ errors, maxErrors }) {
   return (
     <div className="lives" role="img" aria-label={`${Math.max(maxErrors - errors, 0)} vidas restantes de ${maxErrors}`}>
       {Array.from({ length: maxErrors }, (_, index) => (
@@ -32,7 +34,8 @@ function Lives({ errors, maxErrors }) {
   )
 }
 
-function HangmanFigure({ errors, maxErrors = MAX_ERRORS, status = 'in_progress' }) {
+// Desenha a forca e revela partes conforme o número de erros.
+function FiguraDaForca({ errors, maxErrors = MAX_ERRORS, status = 'in_progress' }) {
   const shown = errors <= 0
     ? 0
     : Math.min(HANGMAN_PART_COUNT, Math.ceil((errors / maxErrors) * HANGMAN_PART_COUNT))
@@ -62,7 +65,7 @@ function HangmanFigure({ errors, maxErrors = MAX_ERRORS, status = 'in_progress' 
     <path d="m232 152 24 24" key="right-arm" stroke="#3b2412" strokeWidth="9" strokeLinecap="round" />,
     <path d="m232 188-18 34" key="left-leg" stroke="#3b2412" strokeWidth="10" strokeLinecap="round" />,
     <path d="m232 188 18 34" key="right-leg" stroke="#3b2412" strokeWidth="10" strokeLinecap="round" />,
-    <g key="hat">
+    <g key="tocarChimbal">
       <ellipse cx="232" cy="101" rx="28" ry="6.5" fill="#c58f3a" stroke="#3b2412" strokeWidth="2.5" />
       <path d="M216 100q2-24 16-24t16 24z" fill="#e0a94a" stroke="#3b2412" strokeWidth="2.5" strokeLinejoin="round" />
       <path d="M217 96h30" stroke="#8b4b08" strokeWidth="4" />
@@ -168,14 +171,15 @@ function HangmanFigure({ errors, maxErrors = MAX_ERRORS, status = 'in_progress' 
   )
 }
 
-function HangmanStage({ errors, maxErrors = MAX_ERRORS, status = 'in_progress' }) {
+// Agrupa a ilustração da forca, as vidas e os confetes da rodada.
+function PalcoDaForca({ errors, maxErrors = MAX_ERRORS, status = 'in_progress' }) {
   return (
     <div className={`hangman-stage ${status}`}>
-      <HangmanFigure errors={errors} maxErrors={maxErrors} status={status} />
-      <Lives errors={errors} maxErrors={maxErrors} />
-      {status === 'won' && <Confetti />}
+      <FiguraDaForca errors={errors} maxErrors={maxErrors} status={status} />
+      <VidasRestantes errors={errors} maxErrors={maxErrors} />
+      {status === 'won' && <Confetes />}
     </div>
   )
 }
 
-export { HangmanStage }
+export { PalcoDaForca }

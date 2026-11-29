@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { gameModeOptions } from './gameModes.js'
+import { gameModeOptions } from './modosJogo.js'
 
 test('game modes should be distinct and not share the same route', () => {
   assert.equal(gameModeOptions.length, 1)

@@ -1,20 +1,22 @@
-import { getSupabaseClient, isSupabaseConfigured } from '../../lib/supabase.js'
+import { obterClienteSupabase, isSupabaseConfigured } from '../../biblioteca/clienteSupabase.js'
 
 const DIFFICULTIES = new Set(['easy', 'medium', 'hard', 'expert'])
 const INVITE_CODE_PATTERN = /^[A-F0-9]{6}$/
 const DISPLAY_NAME_MAX_LENGTH = 32
 
-function getClient() {
+// Verifica a configuração do Supabase e retorna o cliente compartilhado.
+function obterCliente() {
   if (!isSupabaseConfigured) {
     throw new Error(
       'Supabase não configurado. Copie .env.example para .env, preencha as variáveis e reinicie o servidor.',
     )
   }
 
-  return getSupabaseClient()
+  return obterClienteSupabase()
 }
 
-function validateDisplayName(displayName) {
+// Valida o nome de exibição e retorna sua versão sem espaços externos.
+function validarNomeExibicao(displayName) {
   if (
     typeof displayName !== 'string'
     || displayName.trim().length < 1
@@ -26,7 +28,8 @@ function validateDisplayName(displayName) {
   return displayName.trim()
 }
 
-async function ensurePlayerSession(client) {
+// Obtém uma sessão existente ou cria uma sessão anônima de jogador.
+async function garantirSessaoJogador(client) {
   const { data: sessionData, error: sessionError } = await client.auth.getSession()
 
   if (sessionError) {
@@ -53,9 +56,10 @@ async function ensurePlayerSession(client) {
   return data.session
 }
 
-async function callRoomFunction(functionName, parameters) {
-  const client = getClient()
-  await ensurePlayerSession(client)
+// Prepara a sessão e chama a operação remota de criação ou entrada na sala.
+async function chamarFuncaoDaSala(functionName, parameters) {
+  const client = obterCliente()
+  await garantirSessaoJogador(client)
 
   const { data, error } = await client.rpc(functionName, parameters)
 
@@ -74,24 +78,27 @@ async function callRoomFunction(functionName, parameters) {
   return room
 }
 
-export async function getCurrentPlayerId() {
-  const client = getClient()
-  const session = await ensurePlayerSession(client)
+// Obtém o identificador do jogador da sessão atual.
+export async function obterIdJogadorAtual() {
+  const client = obterCliente()
+  const session = await garantirSessaoJogador(client)
   return session.user?.id ?? null
 }
 
-export async function createRoom({ difficulty, displayName }) {
+// Valida os dados e solicita a criação de uma sala.
+export async function criarSala({ difficulty, displayName }) {
   if (!DIFFICULTIES.has(difficulty)) {
     throw new TypeError('Selecione um nível de dificuldade válido.')
   }
 
-  return callRoomFunction('create_room', {
+  return chamarFuncaoDaSala('create_room', {
     p_difficulty: difficulty,
-    p_display_name: validateDisplayName(displayName),
+    p_display_name: validarNomeExibicao(displayName),
   })
 }
 
-export async function joinRoom({ inviteCode, displayName }) {
+// Normaliza o código de convite e solicita a entrada na sala.
+export async function entrarNaSala({ inviteCode, displayName }) {
   const normalizedCode = typeof inviteCode === 'string'
     ? inviteCode.trim().toUpperCase()
     : ''
@@ -100,13 +107,14 @@ export async function joinRoom({ inviteCode, displayName }) {
     throw new TypeError('O código da sala deve ter 6 caracteres hexadecimais (0–9 e A–F).')
   }
 
-  return callRoomFunction('join_room', {
+  return chamarFuncaoDaSala('join_room', {
     p_invite_code: normalizedCode,
-    p_display_name: validateDisplayName(displayName),
+    p_display_name: validarNomeExibicao(displayName),
   })
 }
 
-export async function replayRoom(roomId, difficulty) {
+// Valida a sala e solicita ao anfitrião uma nova partida.
+export async function repetirPartidaSala(roomId, difficulty) {
   if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(roomId)) {
     throw new TypeError('Identificador da sala inválido.')
   }
@@ -115,8 +123,8 @@ export async function replayRoom(roomId, difficulty) {
     throw new TypeError('Selecione um nível de dificuldade válido.')
   }
 
-  const client = getClient()
-  await ensurePlayerSession(client)
+  const client = obterCliente()
+  await garantirSessaoJogador(client)
   const { data, error } = await client.rpc('replay_room', {
     p_room_id: roomId,
     p_difficulty: difficulty,
@@ -134,13 +142,14 @@ export async function replayRoom(roomId, difficulty) {
   return result
 }
 
-export async function startRoom(roomId) {
+// Valida a sala e solicita o início da partida.
+export async function iniciarPartidaSala(roomId) {
   if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(roomId)) {
     throw new TypeError('Identificador de sala inválido.')
   }
 
-  const client = getClient()
-  await ensurePlayerSession(client)
+  const client = obterCliente()
+  await garantirSessaoJogador(client)
 
   const { data, error } = await client.rpc('start_room', { p_room_id: roomId })
 
@@ -156,9 +165,10 @@ export async function startRoom(roomId) {
   return result
 }
 
-async function callRoundFunction(functionName, parameters, failureMessage) {
-  const client = getClient()
-  await ensurePlayerSession(client)
+// Prepara a sessão e chama uma operação remota da rodada.
+async function chamarFuncaoDaRodada(functionName, parameters, failureMessage) {
+  const client = obterCliente()
+  await garantirSessaoJogador(client)
   const { data, error } = await client.rpc(functionName, parameters)
 
   if (error) {
@@ -173,19 +183,21 @@ async function callRoundFunction(functionName, parameters, failureMessage) {
   return round
 }
 
-export async function getRoundState(roomId) {
+// Valida o identificador e carrega o estado atual da rodada.
+export async function obterEstadoRodada(roomId) {
   if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(roomId)) {
     throw new TypeError('Identificador de sala inválido.')
   }
 
-  return callRoundFunction(
+  return chamarFuncaoDaRodada(
     'get_round_state',
     { p_room_id: roomId },
     'Não foi possível carregar a rodada',
   )
 }
 
-export async function submitGuess(roomId, letter) {
+// Valida a letra e envia o palpite para a rodada da sala.
+export async function enviarPalpiteSala(roomId, letter) {
   if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(roomId)) {
     throw new TypeError('Identificador de sala inválido.')
   }
@@ -198,20 +210,21 @@ export async function submitGuess(roomId, letter) {
     throw new TypeError('Informe apenas uma letra.')
   }
 
-  return callRoundFunction(
+  return chamarFuncaoDaRodada(
     'submit_room_guess',
     { p_room_id: roomId, p_letter: normalizedLetter },
     'Não foi possível registrar o palpite',
   )
 }
 
-export async function getRoomSnapshot(roomId) {
+// Carrega os dados da sala e a lista de participantes.
+export async function obterRetratoSala(roomId) {
   if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(roomId)) {
     throw new TypeError('Identificador de sala inválido.')
   }
 
-  const client = getClient()
-  await ensurePlayerSession(client)
+  const client = obterCliente()
+  await garantirSessaoJogador(client)
 
   const [roomResult, playersResult] = await Promise.all([
     client
@@ -241,13 +254,14 @@ export async function getRoomSnapshot(roomId) {
   return { room: roomResult.data, players: playersResult.data }
 }
 
-export async function isRoomHost(roomId) {
+// Consulta se o jogador atual é o anfitrião da sala.
+export async function ehAnfitriaoDaSala(roomId) {
   if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(roomId)) {
     throw new TypeError('Identificador da sala inválido.')
   }
 
-  const client = getClient()
-  await ensurePlayerSession(client)
+  const client = obterCliente()
+  await garantirSessaoJogador(client)
   const { data, error } = await client.rpc('is_room_host', { p_room_id: roomId })
 
   if (error) {
@@ -257,13 +271,14 @@ export async function isRoomHost(roomId) {
   return data === true
 }
 
-export async function getRoomResults(roomId) {
+// Carrega e ordena os resultados da sala por status e desempenho.
+export async function obterResultadosSala(roomId) {
   if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(roomId)) {
     throw new TypeError('Identificador da sala inválido.')
   }
 
-  const client = getClient()
-  await ensurePlayerSession(client)
+  const client = obterCliente()
+  await garantirSessaoJogador(client)
 
   const { data, error } = await client.rpc('get_room_results', { p_room_id: roomId })
 
@@ -286,38 +301,39 @@ export async function getRoomResults(roomId) {
     })
 }
 
-export function subscribeToRoom(roomId, {
-  onRoomChange,
-  onPlayersChange,
-  onRoundChange,
-  onError,
+// Assina alterações da sala e fornece uma função para encerrar a assinatura.
+export function inscreverNaSala(roomId, {
+  aoAlterarSala,
+  aoAlterarParticipantes,
+  aoAlterarRodada,
+  aoOcorrerErro,
 }) {
   if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(roomId)) {
     throw new TypeError('Identificador de sala inválido.')
   }
 
   for (const [name, callback] of Object.entries({
-    onRoomChange,
-    onPlayersChange,
-    onRoundChange,
-    onError,
+    aoAlterarSala,
+    aoAlterarParticipantes,
+    aoAlterarRodada,
+    aoOcorrerErro,
   })) {
     if (typeof callback !== 'function') {
       throw new TypeError(`A assinatura da sala exige a função ${name}.`)
     }
   }
 
-  const channel = getClient()
+  const channel = obterCliente()
     .channel(`room:${roomId}`)
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'rooms', filter: `id=eq.${roomId}` },
-      onRoomChange,
+      aoAlterarSala,
     )
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'room_players', filter: `room_id=eq.${roomId}` },
-      onPlayersChange,
+      aoAlterarParticipantes,
     )
     .on(
       'postgres_changes',
@@ -327,13 +343,13 @@ export function subscribeToRoom(roomId, {
         table: 'room_round_players',
         filter: `room_id=eq.${roomId}`,
       },
-      onRoundChange,
+      aoAlterarRodada,
     )
     .subscribe((status, error) => {
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-        onError(error ?? new Error(`A conexão em tempo real da sala falhou: ${status}.`))
+        aoOcorrerErro(error ?? new Error(`A conexão em tempo real da sala falhou: ${status}.`))
       }
     })
 
-  return () => getClient().removeChannel(channel)
+  return () => obterCliente().removeChannel(channel)
 }

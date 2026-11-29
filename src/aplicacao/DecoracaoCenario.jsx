@@ -3,7 +3,8 @@ const leafPositions = [
   [32, 296, 25], [12, 350, -35], [30, 400, 20], [14, 450, -28],
 ]
 
-function Vine({ flip = false }) {
+// Desenha a trepadeira decorativa usada nas laterais do cenário.
+function Trepadeira({ flip = false }) {
   return (
     <svg
       className={`decor-vine${flip ? ' flip' : ''}`}
@@ -48,7 +49,8 @@ function Vine({ flip = false }) {
   )
 }
 
-function Mushroom({ className = '', cap = '#c8405f' }) {
+// Desenha um cogumelo decorativo com as cores recebidas por propriedade.
+function Cogumelo({ className = '', cap = '#c8405f' }) {
   return (
     <svg className={`decor-mushroom ${className}`} viewBox="0 0 90 80">
       <rect x="34" y="38" width="22" height="36" rx="10" fill="#f0e2c0" />
@@ -61,7 +63,8 @@ function Mushroom({ className = '', cap = '#c8405f' }) {
   )
 }
 
-function Crystals({ className = '' }) {
+// Desenha o conjunto de cristais decorativos do cenário.
+function Cristais({ className = '' }) {
   return (
     <svg className={`decor-crystals ${className}`} viewBox="0 0 120 150">
       <defs>
@@ -81,7 +84,8 @@ function Crystals({ className = '' }) {
   )
 }
 
-function Lantern({ className = '' }) {
+// Desenha a lanterna decorativa e sua estrutura visual.
+function LuzCenica({ className = '' }) {
   return (
     <div className={`decor-lantern ${className}`}>
       <svg viewBox="0 0 50 110">
@@ -97,20 +101,21 @@ function Lantern({ className = '' }) {
   )
 }
 
-export default function SceneDecor() {
+// Monta os elementos decorativos fixos do cenário da aplicação.
+export default function DecoracaoCenario() {
   return (
     <div className="scene" aria-hidden="true">
       <div className="scene-light scene-light-a" />
       <div className="scene-light scene-light-b" />
-      <Vine />
-      <Vine flip />
-      <Lantern className="lantern-left" />
-      <Lantern className="lantern-right" />
-      <Mushroom className="mush-a" />
-      <Mushroom cap="#a85fd8" className="mush-b" />
-      <Mushroom cap="#e07a5f" className="mush-c" />
-      <Crystals className="crystals-left" />
-      <Crystals className="crystals-right" />
+      <Trepadeira />
+      <Trepadeira flip />
+      <LuzCenica className="lantern-left" />
+      <LuzCenica className="lantern-right" />
+      <Cogumelo className="mush-a" />
+      <Cogumelo cap="#a85fd8" className="mush-b" />
+      <Cogumelo cap="#e07a5f" className="mush-c" />
+      <Cristais className="crystals-left" />
+      <Cristais className="crystals-right" />
       <div className="fireflies">
         {Array.from({ length: 14 }, (_, index) => (
           <span key={index} style={{ '--i': index }} />
