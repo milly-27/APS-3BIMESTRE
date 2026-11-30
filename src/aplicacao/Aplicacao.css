@@ -755,3 +755,30 @@ body,
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
+
+/* Autenticação: permite rolar o formulário sem esconder o botão de envio. */
+.page-content:has(.auth-page) {
+  justify-content: flex-start;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.page-card.auth-page {
+  max-height: none;
+  overflow: visible;
+  margin-block: auto;
+}
+
+@media (max-width: 560px) {
+  .page-content:has(.auth-page) {
+    align-items: flex-start;
+    padding-bottom: 1.25rem;
+  }
+
+  .page-card.auth-page {
+    margin-block: 0;
+  }
+}

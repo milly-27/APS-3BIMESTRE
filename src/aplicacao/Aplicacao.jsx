@@ -588,7 +588,7 @@ function PaginaEntrada() {
   }
 
   return (
-    <section className="page-card" aria-labelledby="login-title">
+    <section className="page-card auth-page" aria-labelledby="login-title">
       <p className="eyebrow">Bem-vindo de volta</p>
       <h1 id="login-title">Entrar</h1>
       <p className="page-description">Entre na sua conta para guardar seus resultados.</p>
@@ -688,7 +688,7 @@ function PaginaCadastro() {
   }
 
   return (
-    <section className="page-card" aria-labelledby="signup-title">
+    <section className="page-card auth-page" aria-labelledby="signup-title">
       <p className="eyebrow">Participe do ranking</p>
       <h1 id="signup-title">Criar conta</h1>
       <p className="page-description">Seu e-mail é usado para autenticação, não será exibido no ranking.</p>
